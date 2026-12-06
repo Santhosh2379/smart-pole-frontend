@@ -1,6 +1,6 @@
 # Sentinel Pole — Smart Pole Emergency Response Dashboard
 
-A dark, command-center React (Vite) frontend for the IoT-based **Smart Pole Emergency Response System**. Designed for police station dispatch rooms to monitor panic-button triggers, inspect ESP32-CAM Cloudinary captures, locate poles on OpenStreetMap via Leaflet, and manage IoT device connectivity in real time.
+A dark, command-center React (Vite) frontend for the IoT-based **Smart Pole Emergency Response System**. Connects to the live Render backend over REST and Socket.IO (`/dashboard` namespace) for police station dispatch monitoring, ESP32-CAM Cloudinary captures, Leaflet + OpenStreetMap location tracking, and connected device telemetry.
 
 ## Setup & Local Development
 
@@ -12,8 +12,8 @@ A dark, command-center React (Vite) frontend for the IoT-based **Smart Pole Emer
    ```bash
    cp .env.example .env
    ```
-   - Set `VITE_USE_MOCK=true` to preview the UI immediately with realistic sample data.
-   - Set `VITE_USE_MOCK=false` and `VITE_API_BASE_URL=https://your-backend.onrender.com` to connect to your deployed Render backend.
+   - `VITE_API_BASE_URL=https://smart-pole-backend-1.onrender.com` (or `http://localhost:5000` for local backend dev)
+   - `VITE_ALERT_DURATION_SECONDS=30`
 3. Run the development server:
    ```bash
    npm run dev
@@ -23,6 +23,6 @@ A dark, command-center React (Vite) frontend for the IoT-based **Smart Pole Emer
    npm run build
    ```
 
-## Editing Backend Endpoints
+## Backend Contract
 
-All API routes and Socket.IO event names are centralized in `src/config/api.js`.
+All REST endpoints, Socket.IO `/dashboard` namespace configuration, and event names are centralized in `src/config/api.js`.

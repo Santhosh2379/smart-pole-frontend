@@ -104,10 +104,16 @@ export function EmergencyCard({
           <div className="mt-2 flex flex-wrap items-center gap-4 text-xs font-medium text-[#CBD5E1]">
             <span className="inline-flex items-center gap-1.5">
               <Compass className="h-3.5 w-3.5 text-[#93C5FD]" aria-hidden="true" />
-              Lat: {Number(emergency.location?.lat ?? 0).toFixed(5)}
+              Lat:{' '}
+              {Number.isFinite(Number(emergency.location?.lat))
+                ? Number(emergency.location.lat).toFixed(5)
+                : 'N/A'}
             </span>
             <span>
-              Lng: {Number(emergency.location?.lng ?? 0).toFixed(5)}
+              Lng:{' '}
+              {Number.isFinite(Number(emergency.location?.lng))
+                ? Number(emergency.location.lng).toFixed(5)
+                : 'N/A'}
             </span>
           </div>
         </div>

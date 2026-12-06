@@ -6,10 +6,11 @@ import {
   Maximize2,
   X,
 } from 'lucide-react';
+import { ensureHttpsUrl } from '../utils/url';
 import { SkeletonBox } from './Skeleton';
 
 /**
- * Displays ESP32-CAM Cloudinary image capture with:
+ * Displays ESP32-CAM Cloudinary HTTPS image capture with:
  *  - Skeleton loading state
  *  - Offline/broken image fallback
  *  - Download action
@@ -22,6 +23,7 @@ export function ImageViewer({
   fileName = 'emergency-capture.jpg',
   compact = false,
 }) {
+  const safeImageUrl = ensureHttpsUrl(imageUrl);
   const [loadedUrl, setLoadedUrl] = useState(null);
   const [errorUrl, setErrorUrl] = useState(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
@@ -29,8 +31,8 @@ export function ImageViewer({
   const dialogRef = useRef(null);
   const titleId = useId();
 
-  const imgLoaded = Boolean(imageUrl) && loadedUrl === imageUrl;
-  const imgError = Boolean(imageUrl) && errorUrl === imageUrl;
+  const imgLoaded = Boolean(safeImageUrl) && loadedUrl === safeImageUrl;
+  const imgError = Boolean(safeImageUrl) && errorUrl === safeImageUrl;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -71,30 +73,21 @@ export function ImageViewer({
   }, []);
 
   const handleDownload = async () => {
-    if (!imageUrl || imgError) return;
+    if (!safeImageUrl || imgError) return;
     setDownloading(true);
     try {
-      if (imageUrl.startsWith('data:')) {
-        const a = document.createElement('a');
-        a.href = imageUrl;
-        a.download = fileName.endsWith('.svg') ? fileName : `${fileName}.svg`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      } else {
-        const res = await fetch(imageUrl, { mode: 'cors' });
-        const blob = await res.blob();
-        const blobUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = blobUrl;
-        a.download = fileName;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(blobUrl);
-      }
+      const res = await fetch(safeImageUrl, { mode: 'cors' });
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fileName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(blobUrl);
     } catch {
-      window.open(imageUrl, '_blank', 'noopener,noreferrer');
+      window.open(safeImageUrl, '_blank', 'noopener,noreferrer');
     } finally {
       setDownloading(false);
     }
@@ -120,7 +113,7 @@ export function ImageViewer({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            disabled={!imageUrl || imgError}
+            disabled={!safeImageUrl || imgError}
             onClick={() => setLightboxOpen(true)}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#2A3550] bg-[#1A2235] px-3 py-2 text-xs font-semibold text-white hover:border-[#3B82F6] hover:bg-[#232D45] transition-colors disabled:opacity-40 cursor-pointer"
           >
@@ -129,7 +122,7 @@ export function ImageViewer({
           </button>
           <button
             type="button"
-            disabled={!imageUrl || imgError || downloading}
+            disabled={!safeImageUrl || imgError || downloading}
             onClick={handleDownload}
             className="inline-flex items-center gap-1.5 rounded-lg border border-[#3B82F6]/50 bg-[#3B82F6]/15 px-3 py-2 text-xs font-semibold text-[#93C5FD] hover:bg-[#3B82F6]/25 hover:text-white transition-colors disabled:opacity-40 cursor-pointer"
           >
@@ -145,11 +138,11 @@ export function ImageViewer({
           compact ? 'aspect-[16/10]' : 'min-h-[280px] sm:min-h-[340px] flex-1'
         }`}
       >
-        {!imgLoaded && !imgError && imageUrl && (
+        {!imgLoaded && !imgError && safeImageUrl && (
           <SkeletonBox className="absolute inset-0 h-full w-full rounded-none border-0" />
         )}
 
-        {(!imageUrl || imgError) ? (
+        {!safeImageUrl || imgError ? (
           <div className="flex h-full min-h-[260px] flex-col items-center justify-center gap-3 p-6 text-center">
             <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#1A2235] border border-[#2A3550] text-[#CBD5E1]">
               <CameraOff className="h-6 w-6" aria-hidden="true" />
@@ -170,12 +163,12 @@ export function ImageViewer({
             className="group relative block h-full w-full cursor-zoom-in focus-visible:outline-none"
           >
             <img
-              src={imageUrl}
+              src={safeImageUrl}
               alt={alt}
-              onLoad={() => setLoadedUrl(imageUrl)}
+              onLoad={() => setLoadedUrl(safeImageUrl)}
               onError={() => {
-                setErrorUrl(imageUrl);
-                setLoadedUrl(imageUrl);
+                setErrorUrl(safeImageUrl);
+                setLoadedUrl(safeImageUrl);
               }}
               className={`h-full w-full object-cover transition-all duration-300 group-hover:scale-[1.02] ${
                 imgLoaded ? 'opacity-100' : 'opacity-0'
@@ -221,9 +214,9 @@ export function ImageViewer({
           </div>
         </div>
         <div className="mt-4 flex items-center justify-center overflow-hidden rounded-lg bg-[#05080F]">
-          {imageUrl && !imgError && (
+          {safeImageUrl && !imgError && (
             <img
-              src={imageUrl}
+              src={safeImageUrl}
               alt={alt}
               className="max-h-[75vh] w-auto object-contain"
             />

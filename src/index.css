@@ -92,27 +92,51 @@ dialog::backdrop {
   box-shadow: 0 14px 36px -10px rgba(59, 130, 246, 0.18);
 }
 
-/* Emergency alert banner flash */
-@keyframes emergencyBannerFlash {
+/* GPU-composited emergency alert animations (<= 2 pulses/sec for accessibility) */
+@keyframes alertOverlayPulse {
   0%, 100% {
-    background-color: rgba(239, 68, 68, 0.22);
-    border-color: rgba(239, 68, 68, 0.9);
-    box-shadow: 0 0 24px rgba(239, 68, 68, 0.28);
+    opacity: 0.32;
   }
   50% {
-    background-color: rgba(239, 68, 68, 0.38);
-    border-color: #FCA5A5;
-    box-shadow: 0 0 34px rgba(239, 68, 68, 0.45);
+    opacity: 0.92;
+  }
+}
+
+.alert-screen-overlay {
+  border: 4px solid rgba(239, 68, 68, 0.9);
+  box-shadow:
+    inset 0 0 48px rgba(239, 68, 68, 0.36),
+    inset 0 0 12px rgba(239, 68, 68, 0.55);
+  will-change: opacity;
+  animation: alertOverlayPulse 0.9s ease-in-out infinite;
+}
+
+@keyframes emergencyBannerPulse {
+  0%, 100% {
+    opacity: 0.88;
+  }
+  50% {
+    opacity: 1;
   }
 }
 
 .animate-emergency-flash {
-  animation: emergencyBannerFlash 1.4s ease-in-out infinite;
+  background-color: rgba(127, 29, 29, 0.42);
+  border-color: #EF4444;
+  box-shadow: 0 0 28px rgba(239, 68, 68, 0.32);
+  will-change: opacity;
+  animation: emergencyBannerPulse 0.95s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .alert-screen-overlay {
+    animation: none;
+    opacity: 0.9;
+  }
+
   .animate-emergency-flash {
     animation: none;
+    opacity: 1;
   }
 }
 

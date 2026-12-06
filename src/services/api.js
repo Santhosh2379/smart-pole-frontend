@@ -1,12 +1,12 @@
 /**
- * Axios API client and service methods with global Bearer token injection
- * and automatic 401/409 session-invalidation handling.
+ * Axios API client and service methods wired to the live Render backend.
+ * Includes Bearer token injection and global 401/409 single-session enforcement.
  */
 
 import axios from 'axios';
-import { API_BASE_URL, API_ENDPOINTS, USE_MOCK } from '../config/api';
+import { API_BASE_URL, API_ENDPOINTS } from '../config/api';
 import { STORAGE_KEYS, THRESHOLDS } from '../config/constants';
-import { mockApi } from './mockService';
+import { normalizeEmergency } from '../utils/url';
 
 let onSessionExpiredCallback = null;
 
@@ -22,7 +22,7 @@ export const apiClient = axios.create({
   },
 });
 
-// Request interceptor: attach auth token to every protected call
+// Request interceptor: attach auth token to protected calls
 apiClient.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
@@ -34,7 +34,7 @@ apiClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Response interceptor: detect 401 (expired) or 409 (taken over by another device) on protected calls
+// Response interceptor: detect 401 (expired) or 409 (replaced on another device)
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
@@ -43,10 +43,12 @@ apiClient.interceptors.response.use(
     const isLoginRequest = requestUrl.includes(API_ENDPOINTS.LOGIN);
 
     if (!isLoginRequest && (status === 401 || status === 409)) {
+      const serverMessage = error?.response?.data?.message;
       const reason =
-        status === 409
-          ? 'Your station session was taken over or conflicted with another device.'
-          : 'Your session has expired. Please sign in again.';
+        serverMessage ||
+        (status === 409
+          ? 'Your station session was replaced on another device.'
+          : 'Your session has expired. Please sign in again.');
       if (typeof onSessionExpiredCallback === 'function') {
         onSessionExpiredCallback(reason);
       }
@@ -57,28 +59,33 @@ apiClient.interceptors.response.use(
 );
 
 /**
- * Releases the active session via navigator.sendBeacon during tab/window unload.
+ * Releases the active session via navigator.sendBeacon on pagehide / beforeunload.
  */
 export function sendSessionReleaseBeacon() {
-  if (USE_MOCK) return;
   const token = localStorage.getItem(STORAGE_KEYS.TOKEN);
   if (!token || typeof navigator?.sendBeacon !== 'function') return;
 
-  const url = `${API_BASE_URL}${API_ENDPOINTS.LOGOUT}`;
-  const payload = JSON.stringify({ token, reason: 'tab_closed' });
-  const blob = new Blob([payload], { type: 'application/json' });
+  const url = `${API_BASE_URL}${API_ENDPOINTS.RELEASE}`;
+  const blob = new Blob([JSON.stringify({ token })], {
+    type: 'application/json',
+  });
   navigator.sendBeacon(url, blob);
 }
 
 export const apiService = {
   async login(credentials) {
-    if (USE_MOCK) return mockApi.login(credentials);
-    const { data } = await apiClient.post(API_ENDPOINTS.LOGIN, credentials);
+    const { data } = await axios.post(
+      `${API_BASE_URL}${API_ENDPOINTS.LOGIN}`,
+      credentials,
+      {
+        timeout: THRESHOLDS.API_TIMEOUT_MS,
+        headers: { 'Content-Type': 'application/json' },
+      }
+    );
     return data;
   },
 
   async logout() {
-    if (USE_MOCK) return mockApi.logout();
     try {
       await apiClient.post(API_ENDPOINTS.LOGOUT);
     } catch {
@@ -88,19 +95,14 @@ export const apiService = {
   },
 
   async heartbeat() {
-    if (USE_MOCK) return mockApi.heartbeat();
     const { data } = await apiClient.post(API_ENDPOINTS.HEARTBEAT);
     return data;
   },
 
   async checkHealth() {
     const startedAt = performance.now();
-    if (USE_MOCK) {
-      const res = await mockApi.health();
-      return { ...res, latencyMs: Math.round(performance.now() - startedAt) };
-    }
-    const { data } = await apiClient.get(API_ENDPOINTS.HEALTH, {
-      timeout: 5000,
+    const { data } = await axios.get(`${API_BASE_URL}${API_ENDPOINTS.HEALTH}`, {
+      timeout: 8000,
     });
     return {
       ...data,
@@ -109,31 +111,39 @@ export const apiService = {
   },
 
   async getStats() {
-    if (USE_MOCK) return mockApi.getStats();
     const { data } = await apiClient.get(API_ENDPOINTS.STATS);
     return data;
   },
 
   async getDevices() {
-    if (USE_MOCK) return mockApi.getDevices();
     const { data } = await apiClient.get(API_ENDPOINTS.DEVICES);
     return Array.isArray(data) ? data : data?.devices || [];
   },
 
   async getEmergencies(params = {}) {
-    if (USE_MOCK) return mockApi.getEmergencies(params);
     const { data } = await apiClient.get(API_ENDPOINTS.EMERGENCIES, { params });
-    return data;
+    if (Array.isArray(data)) {
+      return data.map(normalizeEmergency);
+    }
+    return {
+      ...data,
+      items: Array.isArray(data?.items)
+        ? data.items.map(normalizeEmergency)
+        : [],
+    };
+  },
+
+  async getLatestEmergency() {
+    const { data } = await apiClient.get(API_ENDPOINTS.LATEST_EMERGENCY);
+    return data ? normalizeEmergency(data) : null;
   },
 
   async resolveEmergency(id) {
-    if (USE_MOCK) return mockApi.resolveEmergency(id);
-    const { data } = await apiClient.post(API_ENDPOINTS.RESOLVE(id));
-    return data;
+    const { data } = await apiClient.patch(API_ENDPOINTS.RESOLVE(id));
+    return data ? normalizeEmergency(data) : data;
   },
 
   async deleteEmergency(id) {
-    if (USE_MOCK) return mockApi.deleteEmergency(id);
     const { data } = await apiClient.delete(API_ENDPOINTS.DELETE(id));
     return data;
   },

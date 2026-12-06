@@ -17,6 +17,11 @@ import { formatTimeOnly } from '../utils/formatDate';
 import { Logo } from './Logo';
 
 const BACKEND_BADGES = {
+  connecting: {
+    label: 'Connecting to server...',
+    dot: 'bg-[#3B82F6] animate-pulse',
+    wrap: 'border-[#3B82F6]/45 bg-[#3B82F6]/10 text-[#93C5FD]',
+  },
   online: {
     label: 'Backend Online',
     dot: 'bg-[#22C55E]',
@@ -35,7 +40,7 @@ const BACKEND_BADGES = {
 };
 
 export function Navbar({
-  backendStatus = 'online',
+  backendStatus = 'connecting',
   backendLatency = null,
   isMuted = false,
   onToggleMute,
@@ -57,7 +62,9 @@ export function Navbar({
     navigate('/login', { replace: true });
   };
 
-  const badge = BACKEND_BADGES[backendStatus] || BACKEND_BADGES.online;
+  const badge = BACKEND_BADGES[backendStatus] || BACKEND_BADGES.connecting;
+  const stationLabel =
+    station?.name || station?.stationName || station?.stationId || 'Police Station';
 
   const navLinkClass = ({ isActive }) =>
     `inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-all duration-200 ${
@@ -81,8 +88,8 @@ export function Navbar({
 
           <div className="hidden lg:flex items-center gap-2 rounded-lg border border-[#2A3550] bg-[#111827] px-3 py-1.5">
             <Shield className="h-4 w-4 text-[#3B82F6] shrink-0" aria-hidden="true" />
-            <span className="truncate max-w-[220px] text-xs font-semibold text-white">
-              {station?.stationName || station?.stationId || 'Police Station'}
+            <span className="truncate max-w-[240px] text-xs font-semibold text-white">
+              {stationLabel}
             </span>
           </div>
         </div>
@@ -165,14 +172,16 @@ export function Navbar({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-white">
               <Shield className="h-4 w-4 text-[#3B82F6]" />
-              <span>{station?.stationName || station?.stationId}</span>
+              <span>{stationLabel}</span>
             </div>
             <span className="text-xs font-semibold text-[#CBD5E1] tabular-nums">
               {clock}
             </span>
           </div>
 
-          <div className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${badge.wrap}`}>
+          <div
+            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold ${badge.wrap}`}
+          >
             <span className={`h-2 w-2 rounded-full ${badge.dot}`} />
             <span>{badge.label}</span>
           </div>

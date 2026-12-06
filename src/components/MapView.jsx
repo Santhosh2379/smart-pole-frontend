@@ -1,10 +1,10 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
-import { MapPin } from 'lucide-react';
+import { MapPin, MapPinOff } from 'lucide-react';
 
 /**
  * Interactive Leaflet + OpenStreetMap view centered on the active emergency pole.
- * Uses a ResizeObserver so map tiles render reliably inside responsive panels and modals.
+ * Renders a clean fallback when valid coordinates are not provided by the backend.
  */
 export function MapView({
   lat,
@@ -18,16 +18,25 @@ export function MapView({
   const mapRef = useRef(null);
   const markerRef = useRef(null);
 
-  const safeLat = Number.isFinite(Number(lat)) ? Number(lat) : 28.6139;
-  const safeLng = Number.isFinite(Number(lng)) ? Number(lng) : 77.209;
-  const initialCoordsRef = useRef([safeLat, safeLng]);
+  const parsedLat = Number(lat);
+  const parsedLng = Number(lng);
+  const hasCoords =
+    lat !== null &&
+    lat !== undefined &&
+    lng !== null &&
+    lng !== undefined &&
+    Number.isFinite(parsedLat) &&
+    Number.isFinite(parsedLng);
+
+  const initialCoordsRef = useRef(hasCoords ? [parsedLat, parsedLng] : null);
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!container || mapRef.current) return undefined;
+    if (!hasCoords || !container || mapRef.current) return undefined;
 
+    const startCenter = initialCoordsRef.current || [parsedLat, parsedLng];
     const map = L.map(container, {
-      center: initialCoordsRef.current,
+      center: startCenter,
       zoom: 16,
       zoomControl: true,
       scrollWheelZoom: false,
@@ -51,13 +60,13 @@ export function MapView({
       mapRef.current = null;
       markerRef.current = null;
     };
-  }, []);
+  }, [hasCoords, parsedLat, parsedLng]);
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    if (!map || !hasCoords) return;
 
-    map.setView([safeLat, safeLng], 16, { animate: true });
+    map.setView([parsedLat, parsedLng], 16, { animate: true });
 
     if (markerRef.current) {
       markerRef.current.remove();
@@ -75,7 +84,7 @@ export function MapView({
       iconAnchor: [14, 14],
     });
 
-    const marker = L.marker([safeLat, safeLng], { icon: pulseIcon }).addTo(map);
+    const marker = L.marker([parsedLat, parsedLng], { icon: pulseIcon }).addTo(map);
     marker.bindPopup(
       `<div style="font-family:Inter,sans-serif;min-width:170px;">
         <div style="font-weight:700;font-size:13px;color:#FFFFFF;">${poleName || 'Smart Pole'}</div>
@@ -84,7 +93,7 @@ export function MapView({
       </div>`
     );
     markerRef.current = marker;
-  }, [safeLat, safeLng, poleId, poleName, address]);
+  }, [hasCoords, parsedLat, parsedLng, poleId, poleName, address]);
 
   return (
     <div className="cmd-card p-6 flex flex-col gap-4">
@@ -98,20 +107,36 @@ export function MapView({
               Pole Tactical Location
             </h3>
             <p className="text-xs font-medium text-[#CBD5E1]">
-              {address || `${safeLat.toFixed(5)}, ${safeLng.toFixed(5)}`}
+              {address || (hasCoords ? `${parsedLat.toFixed(5)}, ${parsedLng.toFixed(5)}` : 'Location unavailable')}
             </p>
           </div>
         </div>
-        <span className="rounded-lg border border-[#2A3550] bg-[#0A0F1C] px-3 py-1 text-xs font-semibold text-[#CBD5E1] tabular-nums">
-          {safeLat.toFixed(5)}, {safeLng.toFixed(5)}
-        </span>
+        {hasCoords && (
+          <span className="rounded-lg border border-[#2A3550] bg-[#0A0F1C] px-3 py-1 text-xs font-semibold text-[#CBD5E1] tabular-nums">
+            {parsedLat.toFixed(5)}, {parsedLng.toFixed(5)}
+          </span>
+        )}
       </div>
 
-      <div
-        ref={containerRef}
-        className={`sentinel-leaflet-map w-full rounded-xl border border-[#2A3550] overflow-hidden z-0 ${heightClass}`}
-        aria-label={`Map showing ${poleName || poleId || 'smart pole'} at ${safeLat}, ${safeLng}`}
-      />
+      {hasCoords ? (
+        <div
+          ref={containerRef}
+          className={`sentinel-leaflet-map w-full rounded-xl border border-[#2A3550] overflow-hidden z-0 ${heightClass}`}
+          aria-label={`Map showing ${poleName || poleId || 'smart pole'} at ${parsedLat}, ${parsedLng}`}
+        />
+      ) : (
+        <div
+          className={`w-full rounded-xl border border-[#2A3550] bg-[#05080F] flex flex-col items-center justify-center gap-2 text-center p-6 ${heightClass}`}
+        >
+          <MapPinOff className="h-7 w-7 text-[#CBD5E1]" aria-hidden="true" />
+          <p className="font-heading text-base font-bold text-white">
+            Coordinates Unavailable
+          </p>
+          <p className="text-xs font-medium text-[#CBD5E1]">
+            No GPS latitude/longitude was provided for this emergency record.
+          </p>
+        </div>
+      )}
     </div>
   );
 }
