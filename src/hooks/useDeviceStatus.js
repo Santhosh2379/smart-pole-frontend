@@ -1,33 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { SOCKET_EVENTS } from '../config/api';
-import { POLLING_INTERVALS, THRESHOLDS } from '../config/constants';
+import { useCallback, useEffect, useState } from 'react';
+import { POLLING_INTERVALS } from '../config/constants';
 import { apiService } from '../services/api';
-import { getSocket } from '../services/socket';
-import { getSecondsSince } from '../utils/timeAgo';
+import { useServerHealth } from './useServerHealth';
 
 /**
- * Tracks backend health (Online / Slow / Offline via 10s ping)
- * and IoT pole/buzzer device connectivity (Online if heartbeat within 30s).
+ * Fetches station hardware nodes from GET /api/devices.
+ * Polls every 5 seconds while Socket.IO is disconnected/connecting, or every 10s steady-state.
+ * Device online/offline status comes directly from the backend payload.
  */
-export function useDeviceStatus(isAuthenticated) {
+export function useDeviceStatus(isAuthenticated, socketConnected = false) {
   const [devices, setDevices] = useState([]);
   const [devicesLoading, setDevicesLoading] = useState(true);
-  const [backendStatus, setBackendStatus] = useState('online'); // 'online' | 'slow' | 'offline'
-  const [backendLatency, setBackendLatency] = useState(null);
-  const [nowTick, setNowTick] = useState(() => Date.now());
-
-  const checkHealth = useCallback(async () => {
-    try {
-      const res = await apiService.checkHealth();
-      setBackendLatency(res.latencyMs ?? null);
-      setBackendStatus(
-        res.latencyMs > THRESHOLDS.BACKEND_SLOW_MS ? 'slow' : 'online'
-      );
-    } catch {
-      setBackendLatency(null);
-      setBackendStatus('offline');
-    }
-  }, []);
+  const { backendStatus, backendLatency, checkHealth } = useServerHealth();
 
   const fetchDevices = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -35,7 +19,7 @@ export function useDeviceStatus(isAuthenticated) {
       const list = await apiService.getDevices();
       setDevices(Array.isArray(list) ? list : []);
     } catch {
-      // Preserve last known device list while backend is unreachable
+      // Keep last known list if request temporarily fails
     } finally {
       setDevicesLoading(false);
     }
@@ -45,67 +29,24 @@ export function useDeviceStatus(isAuthenticated) {
     if (!isAuthenticated) return undefined;
 
     const initTimer = setTimeout(() => {
-      checkHealth();
       fetchDevices();
     }, 0);
 
-    const healthTimer = setInterval(checkHealth, POLLING_INTERVALS.HEALTH_CHECK_MS);
-    const devicesTimer = setInterval(fetchDevices, POLLING_INTERVALS.DEVICES_MS);
-    const tickTimer = setInterval(() => setNowTick(Date.now()), 5000);
+    const pollMs = socketConnected
+      ? POLLING_INTERVALS.DEVICES_MS
+      : POLLING_INTERVALS.EMERGENCIES_MS;
+
+    const devicesTimer = setInterval(fetchDevices, pollMs);
 
     return () => {
       clearTimeout(initTimer);
-      clearInterval(healthTimer);
       clearInterval(devicesTimer);
-      clearInterval(tickTimer);
     };
-  }, [isAuthenticated, checkHealth, fetchDevices]);
-
-  // Listen to real-time device heartbeat updates via Socket.IO when available
-  useEffect(() => {
-    if (!isAuthenticated) return undefined;
-    const socket = getSocket();
-    if (!socket) return undefined;
-
-    const handleDeviceUpdate = (updatedDevice) => {
-      if (!updatedDevice?.id) return;
-      setDevices((prev) => {
-        const idx = prev.findIndex((d) => d.id === updatedDevice.id);
-        if (idx === -1) return [...prev, updatedDevice];
-        const next = [...prev];
-        next[idx] = { ...next[idx], ...updatedDevice };
-        return next;
-      });
-    };
-
-    socket.on(SOCKET_EVENTS.DEVICE_UPDATE, handleDeviceUpdate);
-    return () => socket.off(SOCKET_EVENTS.DEVICE_UPDATE, handleDeviceUpdate);
-  }, [isAuthenticated]);
-
-  const enrichedDevices = useMemo(() => {
-    return devices.map((device) => {
-      const secondsSince = getSecondsSince(device.lastSeen, nowTick);
-      const isOnline = secondsSince <= THRESHOLDS.DEVICE_ONLINE_SECONDS;
-      return {
-        ...device,
-        isOnline,
-        computedStatus: isOnline ? 'online' : 'offline',
-      };
-    });
-  }, [devices, nowTick]);
-
-  const deviceSummary = useMemo(() => {
-    const onlineCount = enrichedDevices.filter((d) => d.isOnline).length;
-    return {
-      onlineCount,
-      totalCount: enrichedDevices.length,
-    };
-  }, [enrichedDevices]);
+  }, [isAuthenticated, socketConnected, fetchDevices]);
 
   return {
-    devices: enrichedDevices,
+    devices,
     devicesLoading,
-    deviceSummary,
     backendStatus,
     backendLatency,
     refreshDevices: fetchDevices,

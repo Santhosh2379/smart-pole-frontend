@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  Activity,
   AlertCircle,
   Eye,
   EyeOff,
@@ -9,13 +10,15 @@ import {
   ShieldAlert,
   ShieldCheck,
   UserCheck,
+  WifiOff,
 } from 'lucide-react';
 import { Logo } from '../components/Logo';
-import { USE_MOCK } from '../config/api';
 import { useAuth } from '../hooks/useAuth';
+import { useServerHealth } from '../hooks/useServerHealth';
 
 export function Login() {
   const { isAuthenticated, login, sessionNotice, clearSessionNotice } = useAuth();
+  const { backendStatus } = useServerHealth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -78,7 +81,7 @@ export function Login() {
         );
       } else if (!err?.response) {
         setErrorMsg(
-          'Server unreachable. Unable to connect to the Smart Pole backend service.'
+          'Server unreachable. If the Render backend is waking from sleep, please wait a moment and try again.'
         );
       } else {
         setErrorMsg(serverMessage || 'Authentication failed. Please try again.');
@@ -86,13 +89,6 @@ export function Login() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const applyDemoPreset = (id, pass) => {
-    setStationId(id);
-    setPassword(pass);
-    setErrorMsg('');
-    setSubmitted(false);
   };
 
   return (
@@ -104,6 +100,36 @@ export function Login() {
           <p className="mt-3 text-sm font-medium text-[#CBD5E1]">
             Authorized Police Station Dispatch Portal
           </p>
+
+          {backendStatus === 'connecting' && (
+            <div
+              role="status"
+              className="mt-3 inline-flex items-center gap-2 rounded-full border border-[#3B82F6]/45 bg-[#3B82F6]/10 px-3.5 py-1 text-xs font-semibold text-[#93C5FD]"
+            >
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              Connecting to server...
+            </div>
+          )}
+
+          {backendStatus === 'offline' && (
+            <div
+              role="status"
+              className="mt-3 inline-flex items-center gap-2 rounded-full border border-[#EF4444]/60 bg-[#EF4444]/15 px-3.5 py-1 text-xs font-semibold text-[#FCA5A5]"
+            >
+              <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+              Backend Offline
+            </div>
+          )}
+
+          {backendStatus === 'online' && (
+            <div
+              role="status"
+              className="mt-3 inline-flex items-center gap-2 rounded-full border border-[#22C55E]/40 bg-[#22C55E]/10 px-3.5 py-1 text-xs font-semibold text-[#86EFAC]"
+            >
+              <Activity className="h-3.5 w-3.5" aria-hidden="true" />
+              Backend Online
+            </div>
+          )}
         </div>
 
         {/* Session Expired / Forced Logout Notice */}
@@ -147,7 +173,7 @@ export function Login() {
                 htmlFor={stationInputId}
                 className="block text-xs font-semibold uppercase tracking-[0.1em] text-[#CBD5E1] mb-2"
               >
-                Station ID / Username
+                Station ID
               </label>
               <div className="relative">
                 <UserCheck
@@ -161,7 +187,7 @@ export function Login() {
                   required
                   minLength={3}
                   autoComplete="username"
-                  placeholder="e.g. STN-CENTRAL-01"
+                  placeholder="e.g. PS-101"
                   value={stationId}
                   onChange={(e) => setStationId(e.target.value)}
                   onBlur={() => setTouched((prev) => ({ ...prev, stationId: true }))}
@@ -260,42 +286,6 @@ export function Login() {
             </button>
           </form>
         </section>
-
-        {/* Mock Mode Quick-Preview Helper */}
-        {USE_MOCK && (
-          <aside className="cmd-card p-5 space-y-3 border-[#3B82F6]/40">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#93C5FD]">
-                Mock Preview Mode Active
-              </span>
-              <span className="rounded-full bg-[#3B82F6]/15 border border-[#3B82F6]/40 px-2 py-0.5 text-[11px] font-semibold text-[#93C5FD]">
-                VITE_USE_MOCK=true
-              </span>
-            </div>
-            <p className="text-xs font-medium text-[#CBD5E1] leading-relaxed">
-              Use <code className="text-white font-semibold">STN-CENTRAL-01</code> /{' '}
-              <code className="text-white font-semibold">sentinel123</code> to preview
-              the dashboard, or <code className="text-white font-semibold">STN-LOCKED</code>{' '}
-              to test the single-session lock error.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={() => applyDemoPreset('STN-CENTRAL-01', 'sentinel123')}
-                className="rounded-lg border border-[#3B82F6]/50 bg-[#3B82F6]/15 px-3 py-1.5 text-xs font-semibold text-[#93C5FD] hover:bg-[#3B82F6]/25 hover:text-white transition-colors cursor-pointer"
-              >
-                Fill Central Station
-              </button>
-              <button
-                type="button"
-                onClick={() => applyDemoPreset('STN-LOCKED', 'sentinel123')}
-                className="rounded-lg border border-[#F59E0B]/50 bg-[#F59E0B]/15 px-3 py-1.5 text-xs font-semibold text-[#FDE68A] hover:bg-[#F59E0B]/25 transition-colors cursor-pointer"
-              >
-                Test Session Lock (409)
-              </button>
-            </div>
-          </aside>
-        )}
       </div>
     </main>
   );

@@ -22,11 +22,14 @@ import { useHeartbeat } from '../hooks/useHeartbeat';
 import { useToast } from '../hooks/useToast';
 import { apiService } from '../services/api';
 import { formatDateTime } from '../utils/formatDate';
+import { ensureHttpsUrl } from '../utils/url';
 
 function Thumbnail({ src, alt }) {
-  const [failed, setFailed] = useState(false);
+  const safeSrc = ensureHttpsUrl(src);
+  const [failedUrl, setFailedUrl] = useState(null);
+  const failed = !safeSrc || failedUrl === safeSrc;
 
-  if (!src || failed) {
+  if (failed) {
     return (
       <div className="flex h-14 w-24 shrink-0 items-center justify-center rounded-lg border border-[#2A3550] bg-[#0A0F1C] text-[#CBD5E1]">
         <ImageOff className="h-4 w-4" aria-hidden="true" />
@@ -36,9 +39,9 @@ function Thumbnail({ src, alt }) {
 
   return (
     <img
-      src={src}
+      src={safeSrc}
       alt={alt}
-      onError={() => setFailed(true)}
+      onError={() => setFailedUrl(safeSrc)}
       className="h-14 w-24 shrink-0 rounded-lg border border-[#2A3550] object-cover bg-[#05080F]"
     />
   );
@@ -95,16 +98,20 @@ export function History() {
       });
 
       if (Array.isArray(res)) {
-        // Fallback if backend returns full unpaginated array
         const start = (page - 1) * HISTORY_PAGE_SIZE;
         const paged = res.slice(start, start + HISTORY_PAGE_SIZE);
         setRecords(paged);
         setTotalItems(res.length);
         setTotalPages(Math.max(1, Math.ceil(res.length / HISTORY_PAGE_SIZE)));
       } else {
-        setRecords(res?.items || []);
-        setTotalItems(res?.totalItems ?? (res?.items?.length || 0));
-        setTotalPages(res?.totalPages ?? 1);
+        const items = res?.items || [];
+        const total = Number.isFinite(Number(res?.total))
+          ? Number(res.total)
+          : items.length;
+        const limit = Number(res?.limit) > 0 ? Number(res.limit) : HISTORY_PAGE_SIZE;
+        setRecords(items);
+        setTotalItems(total);
+        setTotalPages(Math.max(1, Math.ceil(total / limit)));
       }
       setSelectedIds([]);
     } catch (err) {
@@ -246,7 +253,7 @@ export function History() {
                   setSearch(e.target.value);
                   setPage(1);
                 }}
-                placeholder="e.g. POLE-CEN-04 or Civic Plaza"
+                placeholder="e.g. Pole-01 or Gali Gopuram"
                 className="w-full rounded-lg border border-[#2A3550] bg-[#0A0F1C] pl-9 pr-3 py-2.5 text-sm font-medium text-white placeholder-[#CBD5E1]/50 focus:outline-none focus:ring-2 focus:ring-[#3B82F6]"
               />
             </div>
@@ -437,8 +444,9 @@ export function History() {
                               {item.location?.address || 'N/A'}
                             </p>
                             <p className="text-xs font-medium text-[#CBD5E1] tabular-nums">
-                              {Number(item.location?.lat ?? 0).toFixed(4)},{' '}
-                              {Number(item.location?.lng ?? 0).toFixed(4)}
+                              {item.location?.lat !== undefined && item.location?.lng !== undefined
+                                ? `${Number(item.location.lat).toFixed(4)}, ${Number(item.location.lng).toFixed(4)}`
+                                : 'Coordinates unavailable'}
                             </p>
                           </td>
                           <td className="p-4 whitespace-nowrap font-medium text-[#CBD5E1]">

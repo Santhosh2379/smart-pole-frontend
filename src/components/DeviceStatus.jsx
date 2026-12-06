@@ -1,20 +1,22 @@
-import { Cpu, Radio, RefreshCw, Volume2, Wifi, WifiOff } from 'lucide-react';
-import { USE_MOCK } from '../config/api';
-import { THRESHOLDS } from '../config/constants';
+import { Cpu, MapPin, Radio, RefreshCw, Volume2, Wifi, WifiOff } from 'lucide-react';
 import { timeAgo } from '../utils/timeAgo';
 import { SkeletonBox } from './Skeleton';
 
 /**
- * Displays live connectivity of all smart poles (ESP32-CAM) and station buzzer units.
- * A device is marked ONLINE when its last heartbeat arrived within 30 seconds.
+ * Displays live connectivity of smart poles and station buzzer hardware
+ * strictly from GET /api/devices (no client-side mock toggles or overrides).
  */
 export function DeviceStatus({
   devices = [],
   loading = false,
+  connectedCount,
+  totalCount,
   onRefresh,
-  onToggleMockDevice,
 }) {
-  const onlineCount = devices.filter((d) => d.isOnline).length;
+  const displayConnected =
+    Number.isFinite(Number(connectedCount)) ? Number(connectedCount) : 0;
+  const displayTotal =
+    Number.isFinite(Number(totalCount)) ? Number(totalCount) : devices.length;
 
   return (
     <section
@@ -34,11 +36,11 @@ export function DeviceStatus({
               Connected Hardware &amp; Pole Telemetry
             </h2>
             <p className="text-xs font-medium text-[#CBD5E1]">
-              Online if last heartbeat &le; {THRESHOLDS.DEVICE_ONLINE_SECONDS}s •{' '}
+              Station node connectivity •{' '}
               <span className="text-white font-semibold">
-                {onlineCount} / {devices.length}
+                {displayConnected} / {displayTotal}
               </span>{' '}
-              devices active
+              devices online
             </p>
           </div>
         </div>
@@ -68,14 +70,17 @@ export function DeviceStatus({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {devices.map((device) => {
-            const isBuzzer = (device.type || '').toLowerCase().includes('buzzer');
+            const isOnline = device.status === 'online';
+            const isBuzzer =
+              (device.id || '').toLowerCase().includes('buzz') ||
+              (device.name || '').toLowerCase().includes('buzzer');
             const IconComponent = isBuzzer ? Volume2 : Radio;
 
             return (
               <div
                 key={device.id}
                 className={`rounded-xl border p-4 flex items-start justify-between gap-3 transition-colors ${
-                  device.isOnline
+                  isOnline
                     ? 'border-[#2A3550] bg-[#0A0F1C]/85'
                     : 'border-[#EF4444]/45 bg-[#1B0C11]/70'
                 }`}
@@ -83,7 +88,7 @@ export function DeviceStatus({
                 <div className="flex items-start gap-3 min-w-0">
                   <div
                     className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border ${
-                      device.isOnline
+                      isOnline
                         ? 'bg-[#22C55E]/15 border-[#22C55E]/40 text-[#86EFAC]'
                         : 'bg-[#EF4444]/15 border-[#EF4444]/40 text-[#FCA5A5]'
                     }`}
@@ -92,37 +97,36 @@ export function DeviceStatus({
                   </div>
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold text-white">
-                      {device.name}
+                      {device.name || device.id}
                     </p>
                     <p className="mt-0.5 text-xs font-medium text-[#CBD5E1]">
-                      {device.type || 'ESP32 Node'} • Last seen{' '}
-                      <span className="text-white">{timeAgo(device.lastSeen)}</span>
+                      ID: <span className="text-white">{device.id}</span> • Last seen{' '}
+                      <span className="text-white">
+                        {device.lastSeen ? timeAgo(device.lastSeen) : 'Never'}
+                      </span>
                     </p>
-                    {USE_MOCK && onToggleMockDevice && (
-                      <button
-                        type="button"
-                        onClick={() => onToggleMockDevice(device.id)}
-                        className="mt-2 text-[11px] font-semibold text-[#93C5FD] hover:underline cursor-pointer"
-                      >
-                        [Demo] Toggle {device.isOnline ? 'Offline' : 'Online'}
-                      </button>
+                    {device.location?.address && (
+                      <p className="mt-1 flex items-center gap-1 truncate text-[11px] font-medium text-[#CBD5E1]">
+                        <MapPin className="h-3 w-3 shrink-0 text-[#93C5FD]" aria-hidden="true" />
+                        <span className="truncate">{device.location.address}</span>
+                      </p>
                     )}
                   </div>
                 </div>
 
                 <span
                   className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider border ${
-                    device.isOnline
+                    isOnline
                       ? 'bg-[#22C55E]/15 border-[#22C55E]/50 text-[#86EFAC]'
                       : 'bg-[#EF4444]/15 border-[#EF4444]/50 text-[#FCA5A5]'
                   }`}
                 >
-                  {device.isOnline ? (
+                  {isOnline ? (
                     <Wifi className="h-3 w-3" aria-hidden="true" />
                   ) : (
                     <WifiOff className="h-3 w-3" aria-hidden="true" />
                   )}
-                  {device.isOnline ? 'Online' : 'Offline'}
+                  {isOnline ? 'Online' : 'Offline'}
                 </span>
               </div>
             );

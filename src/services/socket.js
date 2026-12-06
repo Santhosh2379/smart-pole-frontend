@@ -1,23 +1,20 @@
 /**
- * Socket.IO client wrapper for real-time emergency & device push events.
- * Automatically disabled in mock mode or when VITE_ENABLE_SOCKET=false,
- * allowing hooks to fall back cleanly to 5-second polling.
+ * Socket.IO client wrapper targeting the backend's /dashboard namespace.
+ * Backend automatically joins the authenticated socket to the station's room (stationId).
  */
 
 import { io } from 'socket.io-client';
-import { ENABLE_SOCKET, SOCKET_URL, USE_MOCK } from '../config/api';
+import { SOCKET_NAMESPACE_URL } from '../config/api';
 
 let socketInstance = null;
 
 export function connectSocket(token) {
-  if (USE_MOCK || !ENABLE_SOCKET || !token) return null;
+  if (!token) return null;
   if (socketInstance) return socketInstance;
 
-  socketInstance = io(SOCKET_URL, {
+  socketInstance = io(SOCKET_NAMESPACE_URL, {
     auth: { token },
     transports: ['websocket', 'polling'],
-    reconnectionAttempts: 5,
-    reconnectionDelay: 2000,
   });
 
   return socketInstance;
